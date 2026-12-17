@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+data/
+results/
+*.zip
+*.sqlite*
+.ipynb_checkpoints/
+.env
