@@ -109,7 +109,7 @@ class DQN:
         return loss.item()
 
 
-def search(method, axes, budget, seed, evaluate, episode=20):
+def search(method, axes, budget, seed, evaluate, episode=20, initial=()):
     rng = random.Random(seed)
     ranges = [range(len(v)) for v in axes]
     if method in ("grid_search", "exhaustive"):
@@ -146,6 +146,8 @@ def search(method, axes, budget, seed, evaluate, episode=20):
         study = optuna.create_study(
             direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed)
         )
+        for point in initial:
+            study.enqueue_trial({str(i): int(x) for i, x in enumerate(point)})
         for _ in range(budget):
             trial = study.ask()
             s = tuple(

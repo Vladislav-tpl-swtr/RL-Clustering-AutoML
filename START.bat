@@ -25,9 +25,11 @@ echo 5. Расширенный эксперимент DBSCAN
 echo 6. Обновить основной отчёт
 echo 7. UCI HAR — пилот двух сеток
 echo 8. UCI HAR — основная серия двух сеток
+echo 9. Перенос опыта для DBSCAN
 echo 0. Выход
-choice /c 123456780 /n /m "Выберите пункт "
-if errorlevel 9 exit /b
+choice /c 1234567890 /n /m "Выберите пункт "
+if errorlevel 10 exit /b
+if errorlevel 9 goto transfer
 if errorlevel 8 goto harfull
 if errorlevel 7 goto harpilot
 if errorlevel 6 goto report
@@ -36,6 +38,9 @@ if errorlevel 4 if not errorlevel 5 set "MODE=exhaustive"
 if errorlevel 3 if not errorlevel 4 set "MODE=full"
 if errorlevel 2 if not errorlevel 3 set "MODE=pilot"
 if errorlevel 1 if not errorlevel 2 set "MODE=debug"
+goto profile
+:transfer
+set "MODE=transfer"
 goto profile
 :harfull
 set "MODE=har"

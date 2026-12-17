@@ -80,3 +80,31 @@ class Tests(unittest.TestCase):
         X = np.array([[0], [0], [1], [1], [9]])
         self.assertEqual(evaluate(X, np.array([0, 0, 1, 1, -1]))["score"], 0.8)
         self.assertEqual(evaluate(X, np.full(5, -1))["score"], -1)
+
+
+class TransferTests(unittest.TestCase):
+    def test_features(self):
+        from src.transfer import synthetic, context, TransferEnv
+
+        X = synthetic(9)
+        np.testing.assert_array_equal(X, synthetic(9))
+        axes, _ = build("dbscan", X)
+        env = TransferEnv(axes)
+        state = (0, 0, 0)
+        self.assertEqual(
+            len(env.encode(state)), len(env.encode(state + context(X) + (0.4,)))
+        )
+        self.assertEqual(env.encode(state + context(X) + (0.4,))[-1], 0.4)
+
+    def test_warm_budget(self):
+        points = []
+
+        def score(state):
+            points.append(state)
+            return 0.5
+
+        search(
+            "optuna_tpe", [[0, 1], ["a", "b"]], 10, 42, score, initial=[(1, 1), (0, 1)]
+        )
+        self.assertEqual(len(points), 10)
+        self.assertEqual(points[:2], [(1, 1), (0, 1)])

@@ -24,6 +24,7 @@ def main():
             "full",
             "extended",
             "exhaustive",
+            "transfer",
             "har_pilot",
             "har",
         ],
@@ -34,6 +35,12 @@ def main():
     parser.add_argument("--dataset", choices=cfg["datasets"] + ["har_base", "har_wide"])
     parser.add_argument("--model", choices=cfg["models"])
     a = parser.parse_args()
+    if a.mode == "transfer":
+        if a.dataset or a.model:
+            parser.error("Для переноса фиксированы пять наборов и DBSCAN")
+        from src.transfer import run_transfer
+
+        return run_transfer(a.workers, a.report)
     if a.report:
         from src.report import report
 
