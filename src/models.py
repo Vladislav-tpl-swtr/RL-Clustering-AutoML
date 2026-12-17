@@ -67,6 +67,8 @@ def fit(model, X, p):
         model
     ]
     extra = dict(random_state=42) if model in ("kmeans", "gmm") else dict(n_jobs=1)
+    if model == "hdbscan":
+        extra["copy"] = True
     return cls(**p, **extra).fit_predict(X)
 
 
