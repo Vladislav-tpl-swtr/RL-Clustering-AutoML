@@ -132,7 +132,7 @@ def report(mode):
                 save(f, out / (d + "_paths"))
         fig.suptitle(d + " · " + mode)
         save(fig, out / (d + "_search"))
-    rl = hist[hist.method.isin(["dqn", "q_learning"])]
+    rl = hist[hist.method.isin(["dqn", "q_learning", "double_dqn"])]
     if not rl.empty and "reward" in rl:
         fig, ax = plt.subplots(figsize=(9, 4))
         for method, g in rl.groupby("method"):
@@ -152,25 +152,48 @@ def report(mode):
         return part.iloc[len(part) // 2]
 
     models = ["kmeans", "dbscan", "hdbscan", "gmm"]
-    fig, axes = plt.subplots(3, 4, figsize=(14, 10), layout="constrained")
-    for i, d in enumerate(["blobs", "moons", "circles"]):
-        X, _ = load(d)
-        for ax, m in zip(axes[i], models):
-            ax.axis("off")
-            r = representative(d, m)
-            if r is None:
-                continue
-            l = fit(m, X, r.params)
-            ax.scatter(
-                *X.T, c=["#aaa" if j < 0 else plt.cm.tab20(int(j) % 20) for j in l], s=5
-            )
-            ax.set_aspect("equal")
-            ax.set_title(
-                f"{d} · {m}\n{r.method}   F {r.score:.2f}   ARI {r.ari:.2f}",
-                fontsize=10,
-            )
-    fig.suptitle("Кластеры на синтетических данных · " + mode)
-    save(fig, out / "matrix")
+    if mode.startswith("har"):
+        # Средние считаем сначала внутри каждой модели.
+        table = agg.pivot_table(
+            index=["dataset", "model", "budget"], columns="method", values="mean"
+        )
+        table.to_csv(out / "har_comparison.csv", encoding="utf-8-sig")
+        fig, axs = plt.subplots(1, 2, figsize=(12, 5), layout="constrained")
+        for ax, key, title in zip(
+            axs,
+            ["score", "ari"],
+            ["Целевая функция F", "Согласие с метками активности (ARI)"],
+        ):
+            budget = 25 if mode == "har_pilot" else 200
+            last = df[df.budget == budget]
+            data = last.groupby(["dataset", "model", "method"])[key].mean().unstack()
+            data.plot.bar(ax=ax, rot=55)
+            ax.set(title=title, xlabel="", ylabel=key)
+            ax.legend(fontsize=7)
+        fig.suptitle(f"UCI HAR · бюджет {budget} оценок")
+        save(fig, out / "har_quality")
+    else:
+        fig, axes = plt.subplots(3, 4, figsize=(14, 10), layout="constrained")
+        for i, d in enumerate(["blobs", "moons", "circles"]):
+            X, _ = load(d)
+            for ax, m in zip(axes[i], models):
+                ax.axis("off")
+                r = representative(d, m)
+                if r is None:
+                    continue
+                l = fit(m, X, r.params)
+                ax.scatter(
+                    *X.T,
+                    c=["#aaa" if j < 0 else plt.cm.tab20(int(j) % 20) for j in l],
+                    s=5,
+                )
+                ax.set_aspect("equal")
+                ax.set_title(
+                    f"{d} · {m}\n{r.method}   F {r.score:.2f}   ARI {r.ari:.2f}",
+                    fontsize=10,
+                )
+        fig.suptitle("Кластеры на синтетических данных · " + mode)
+        save(fig, out / "matrix")
     if "online_retail" in df.dataset.values:
         import plotly.express as px
 

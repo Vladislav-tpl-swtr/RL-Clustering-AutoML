@@ -23,15 +23,26 @@ echo 3. Основная серия или её продолжение
 echo 4. Полный перебор на синтетических данных
 echo 5. Расширенный эксперимент DBSCAN
 echo 6. Обновить основной отчёт
+echo 7. UCI HAR — пилот двух сеток
+echo 8. UCI HAR — основная серия двух сеток
 echo 0. Выход
-choice /c 1234560 /n /m "Выберите пункт "
-if errorlevel 7 exit /b
+choice /c 123456780 /n /m "Выберите пункт "
+if errorlevel 9 exit /b
+if errorlevel 8 goto harfull
+if errorlevel 7 goto harpilot
 if errorlevel 6 goto report
 if errorlevel 5 set "MODE=extended"
 if errorlevel 4 if not errorlevel 5 set "MODE=exhaustive"
 if errorlevel 3 if not errorlevel 4 set "MODE=full"
 if errorlevel 2 if not errorlevel 3 set "MODE=pilot"
 if errorlevel 1 if not errorlevel 2 set "MODE=debug"
+goto profile
+:harfull
+set "MODE=har"
+goto profile
+:harpilot
+set "MODE=har_pilot"
+:profile
 set "N=2"
 if "%MODE%"=="debug" goto run
 choice /c 24 /n /m "Профиль на всю серию. 2 — экономичный, 4 — производительный "

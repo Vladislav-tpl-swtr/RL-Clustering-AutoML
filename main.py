@@ -18,12 +18,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--mode",
-        choices=["debug", "pilot", "full", "extended", "exhaustive"],
+        choices=[
+            "debug",
+            "pilot",
+            "full",
+            "extended",
+            "exhaustive",
+            "har_pilot",
+            "har",
+        ],
         default="debug",
     )
     parser.add_argument("--workers", type=int, choices=[1, 2, 3, 4], default=2)
     parser.add_argument("--report", action="store_true")
-    parser.add_argument("--dataset", choices=cfg["datasets"])
+    parser.add_argument("--dataset", choices=cfg["datasets"] + ["har_base", "har_wide"])
     parser.add_argument("--model", choices=cfg["models"])
     a = parser.parse_args()
     if a.report:
@@ -35,6 +43,15 @@ def main():
 
     names = cfg["datasets"]
     models = cfg["models"]
+    if a.mode in ("har", "har_pilot"):
+        names = ["har_base", "har_wide"]
+        cfg = dict(
+            cfg,
+            datasets=names,
+            methods=cfg["methods"] + ["double_dqn"],
+            checkpoints=[25] if a.mode == "har_pilot" else [100, 200, 500, 1000],
+            sample_size=300 if a.mode == "har_pilot" else 1000,
+        )
     if a.mode == "debug":
         names, models = ["moons"], ["dbscan"]
     if a.mode == "extended":
@@ -50,6 +67,11 @@ def main():
         parser.error("Нет задач для этого режима")
     if any(j[0] == "online_retail" for j in jobs):
         retail()
+    if a.mode.startswith("har"):
+        from src.har import sample
+
+        data = sample(cfg["sample_size"])
+        jobs = [(*job, data) for job in jobs]
     start = perf_counter()
     with ProcessPoolExecutor(max_workers=min(len(jobs), a.workers)) as pool:
         list(pool.map(run, jobs))

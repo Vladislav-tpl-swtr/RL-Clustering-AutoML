@@ -7,6 +7,43 @@ import math
 
 
 class Tests(unittest.TestCase):
+    def test_har(self):
+        from src.har import pipeline
+
+        X = np.random.default_rng(42).normal(size=(155, 561))
+        for model, n in zip(
+            ["kmeans", "dbscan", "hdbscan", "gmm"], [22272, 15360, 30720, 111360]
+        ):
+            axes, decode, predict = pipeline(model, X, True)
+            self.assertEqual(math.prod(map(len, axes)), n)
+            last = decode(tuple(len(a) - 1 for a in axes))
+            self.assertEqual(last["dimensions"], 561)
+            if model == "kmeans":
+                self.assertEqual(last["n_clusters"], 30)
+                self.assertEqual(predict(decode((0, 0, 0, 0, 1, 0))).shape, (155,))
+            if model == "dbscan":
+                self.assertNotEqual(
+                    decode((0, 0, 0, 0, 0))["eps"], decode((0, 0, 0, 1, 0))["eps"]
+                )
+
+    def test_double_target(self):
+        from src.search import DQN
+        import torch
+
+        # Онлайн-сеть выбирает первый выход, целевая предпочла бы второй.
+        env = Environment([[0, 1, 2]])
+        for double, expected in [(False, 3 * 0.95 - 0.5), (True, 0.5 * 0.95**2)]:
+            agent = DQN(env, 42, double=double)
+            with torch.no_grad():
+                for net in [agent.net, agent.target]:
+                    for w in net.parameters():
+                        w.zero_()
+                agent.net[-1].bias[0] = 1
+                agent.target[-1].bias.copy_(torch.tensor([1.0, 3.0]))
+            for _ in range(16):
+                value = agent.learn((1,), 1, 0, (1,), [0, 1], False)
+            self.assertAlmostEqual(value, expected, places=5)
+
     def test_sizes(self):
         X, _ = load("moons")
         for model, n in zip(
@@ -22,6 +59,7 @@ class Tests(unittest.TestCase):
             "optuna_tpe",
             "q_learning",
             "dqn",
+            "double_dqn",
         ]:
             seen = []
 

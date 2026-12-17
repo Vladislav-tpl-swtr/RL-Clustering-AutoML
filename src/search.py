@@ -48,7 +48,8 @@ class QLearning:
 
 
 class DQN:
-    def __init__(self, env, seed):
+    def __init__(self, env, seed, double=False):
+        self.double = double
         import torch
         from torch import nn
 
@@ -87,11 +88,14 @@ class DQN:
         x, act, reward, y, valid, end = zip(*self.rng.sample(list(self.buffer), 16))
         pred = self.net(torch.Tensor(x))[range(16), list(act)]
         with torch.no_grad():
-            future = (
-                self.target(torch.Tensor(y))
-                .masked_fill(~torch.tensor(valid), -torch.inf)
-                .amax(1)
+            next_states = torch.Tensor(y)
+            estimates = self.target(next_states)
+            # Double DQN выбирает допустимое действие онлайн-сетью.
+            selector = self.net(next_states) if self.double else estimates
+            indices = selector.masked_fill(~torch.tensor(valid), -torch.inf).argmax(
+                1, keepdim=True
             )
+            future = estimates.gather(1, indices).squeeze(1)
             target = torch.Tensor(reward) + 0.95 * future.masked_fill(
                 torch.tensor(end), 0
             )
@@ -108,14 +112,15 @@ class DQN:
 def search(method, axes, budget, seed, evaluate, episode=20):
     rng = random.Random(seed)
     ranges = [range(len(v)) for v in axes]
-    grid = list(itertools.product(*ranges))
     if method in ("grid_search", "exhaustive"):
+        grid = list(itertools.product(*ranges))
         # Последовательно покрываем всю сетку по принципу самой далёкой точки.
         if method == "exhaustive":
             for s in grid:
                 evaluate(s)
             return
-        coords = np.array([Environment(axes).encode(s) for s in grid])
+        env = Environment(axes)
+        coords = np.array([env.encode(s) for s in grid])
         dist = np.full(len(grid), np.inf)
         i = 0
         for _ in range(min(budget, len(grid))):
@@ -123,9 +128,16 @@ def search(method, axes, budget, seed, evaluate, episode=20):
             dist = np.minimum(dist, ((coords - coords[i]) ** 2).sum(1))
             i = int(dist.argmax())
         return
+    # Линейный индекс сохраняет порядок itertools.product без копии всей сетки.
+    shape = tuple(map(len, axes))
+    size = int(np.prod(shape))
+
+    def random_state():
+        return tuple(map(int, np.unravel_index(rng.randrange(size), shape)))
+
     if method == "random_search":
         for _ in range(budget):
-            evaluate(rng.choice(grid))
+            evaluate(random_state())
         return
     if method == "optuna_tpe":
         import optuna
@@ -145,10 +157,14 @@ def search(method, axes, budget, seed, evaluate, episode=20):
             study.tell(trial, evaluate(s))
         return
     env = Environment(axes)
-    agent = QLearning(env) if method == "q_learning" else DQN(env, seed)
+    agent = (
+        QLearning(env)
+        if method == "q_learning"
+        else DQN(env, seed, double=method == "double_dqn")
+    )
     for i in range(budget):
         if i % episode == 0:
-            s = rng.choice(grid)
+            s = random_state()
             score = evaluate(s)
             continue
         eps = max(0.05, 1 - 0.95 * i / (budget - 1))

@@ -9,9 +9,19 @@ from .search import search
 
 
 def run(job):
-    name, model, mode, cfg, workers = job
-    X, y = load(name)
-    axes, decode = build(model, X)
+    name, model, mode, cfg, workers, *extra = job
+    if extra:
+        from .har import pipeline
+
+        X, y = extra[0]
+        axes, decode, predict = pipeline(model, X, name == "har_wide")
+    else:
+        X, y = load(name)
+        axes, decode = build(model, X)
+
+        def predict(p):
+            return fit(model, X, p)
+
     size = math.prod(map(len, axes))
     folder = Path("results") / mode / f"{name}-{model}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -43,7 +53,7 @@ def run(job):
     for method in methods:
         seeds = (
             cfg["seeds"]
-            if mode in ("full", "extended")
+            if mode in ("full", "extended", "har")
             and method not in ("grid_search", "exhaustive")
             else [42]
         )
@@ -53,6 +63,8 @@ def run(job):
             ).fetchone():
                 continue
             checks = dict(
+                har=cfg["checkpoints"],
+                har_pilot=cfg["checkpoints"],
                 debug=[25],
                 pilot=[25],
                 full=cfg["checkpoints"],
@@ -61,6 +73,8 @@ def run(job):
             )[mode]
             if method == "grid_search":
                 checks = sorted(set(min(n, size) for n in checks))
+            if extra:
+                print(name, model, method, seed, "начало", flush=True)
             history = []
             best = -2
             start = clock()
@@ -78,7 +92,7 @@ def run(job):
                     score, cost = cached
                 else:
                     before = clock()
-                    score = float(evaluate(X, fit(model, X, p))["score"])
+                    score = float(evaluate(X, predict(p))["score"])
                     cost = clock() - before
                     db.execute("INSERT INTO cache VALUES(?,?,?)", (key, score, cost))
                     if len(history) % 25 == 0:
@@ -95,13 +109,22 @@ def run(job):
                         rl=log,
                     )
                 )
+                if extra and len(history) % 100 == 0:
+                    print(
+                        name,
+                        model,
+                        method,
+                        seed,
+                        f"{len(history)}/{max(checks)}",
+                        flush=True,
+                    )
                 overhead += clock() - t
                 return score
 
             agent = search(method, axes, max(checks), seed, request, cfg["episode"])
             elapsed = clock() - start
-            if method == "dqn":
-                torch.save(agent.net.state_dict(), folder / f"dqn-{seed}.pt")
+            if method in ("dqn", "double_dqn"):
+                torch.save(agent.net.state_dict(), folder / f"{method}-{seed}.pt")
             if method == "q_learning":
                 (folder / f"q-{seed}.json").write_text(
                     json.dumps({str(k): v.tolist() for k, v in agent.q.items()})
@@ -110,7 +133,7 @@ def run(job):
             for n in checks:
                 sub = history[:n]
                 top = max(sub, key=lambda x: x["score"])
-                labels = fit(model, X, top["params"])
+                labels = predict(top["params"])
                 stats = evaluate(X, labels, y, True)
                 assert np.isclose(top["score"], stats["score"])
                 rows.append(
